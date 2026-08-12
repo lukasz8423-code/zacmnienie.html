@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Eclipse Camera 2026</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+    margin:0;
+    background:#050505;
+    color:white;
+    font-family:Arial,sans-serif;
+}
+header{
+    padding:14px;
+    text-align:center;
+    background:#111;
+}
+h1{margin:0;font-size:21px}
+#status{
+    font-size:14px;
+    margin-top:5px;
+    color:#bbb;
+}
+.camera{
+    position:relative;
+    width:100%;
+    height:55vh;
+    background:#000;
+    overflow:hidden;
+}
+video{
+    width:100%;
+    height:100%;
+    object-fit:cover;
+}
+.overlay{
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+}
+.cross{
+    position:absolute;
+    left:50%;
+    top:50%;
+    width:60px;
+    height:60px;
+    transform:translate(-50%,-50%);
+    border:1px solid rgba(255,255,255,.7);
+    border-radius:50%;
+}
+.cross:before,
+.cross:after{
+    content:"";
+    position:absolute;
+    background:rgba(255,255,255,.6);
+}
+.cross:before{
+    width:80px;height:1px;
+    left:-11px;top:29px;
+}
+.cross:after{
+    height:80px;width:1px;
+    top:-11px;left:29px;
+}
+.panel{
+    padding:12px;
+}
+.info{
+    background:#151515;
+    border-radius:12px;
+    padding:12px;
+    margin-bottom:10px;
+}
+#countdown{
+    text-align:center;
+    font-size:26px;
+    font-weight:bold;
+}
+.controls{
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:8px;
+}
+button{
+    border:0;
+    border-radius:10px;
+    padding:14px 5px;
+    background:#222;
+    color:white;
+    font-size:15px;
+}
+button:active{transform:scale(.97)}
+.photo{
+    grid-column:span 3;
+    background:#eee;
+    color:#000;
+    font-weight:bold;
+    font-size:19px;
+}
+.warning{
+    background:#3a2200;
+    border:1px solid #765000;
+    padding:10px;
+    border-radius:10px;
+    font-size:13px;
+    line-height:1.4;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>🌞 ECLIPSE CAMERA 2026</h1>
+<div id="status">Uruchamianie aparatu...</div>
+</header>
+
+<div class="camera">
+<video id="video" autoplay playsinline muted></video>
+<div class="overlay">
+<div class="cross"></div>
+</div>
+</div>
+
+<div class="panel">
+
+<div class="info">
+<div id="countdown">Ładowanie czasu...</div>
+</div>
+
+<div class="warning">
+⚠️ BEZ FILTRA SŁONECZNEGO NIE KIERUJ DŁUGO APARATU BEZPOŚREDNIO W SŁOŃCE.
+Ta wersja jest przeznaczona przede wszystkim do zdjęć krajobrazu, nieba i projekcji zaćmienia.
+</div>
+
+<br>
+
+<div class="controls">
+<button onclick="zoomOut()">− ZOOM</button>
+<button onclick="zoomReset()">1×</button>
+<button onclick="zoomIn()">+ ZOOM</button>
+
+<button onclick="setExposure(-2)">☀️ −</button>
+<button onclick="setExposure(0)">AUTO</button>
+<button onclick="setExposure(2)">☀️ +</button>
+
+<button class="photo" onclick="takePhoto()">📸 ZRÓB ZDJĘCIE</button>
+
+<button onclick="startTimer(2)">2 s</button>
+<button onclick="startTimer(5)">5 s</button>
+<button onclick="startTimer(10)">10 s</button>
+</div>
+
+<br>
+
+<div class="info">
+<b>📍 Tomaszewo / gmina Lipno</b><br>
+Kadr: zachód / północny zachód<br>
+Statyw: <b>TAK</b><br>
+Tryb: <b>krajobraz zaćmieniowy</b>
+</div>
+
+</div>
+
+<canvas id="canvas" style="display:none"></canvas>
+
+<script>
+const video=document.getElementById("video");
+const canvas=document.getElementById("canvas");
+let track=null;
+let capabilities=null;
+let zoom=1;
+
+async function startCamera(){
+    try{
+        const stream=await navigator.mediaDevices.getUserMedia({
+            video:{
+                facingMode:{ideal:"environment"},
+                width:{ideal:1920},
+                height:{ideal:1080}
+            },
+            audio:false
+        });
+
+        video.srcObject=stream;
+
+        track=stream.getVideoTracks()[0];
+        capabilities=track.getCapabilities();
+
+        document.getElementById("status").textContent=
+            "📷 Aparat aktywny — tylny aparat";
+    }catch(e){
+        document.getElementById("status").textContent=
+            "❌ Brak dostępu do aparatu: "+e.message;
+    }
+}
+
+function applyZoom(){
+    if(!track || !capabilities || !capabilities.zoom)return;
+
+    const min=capabilities.zoom.min;
+    const max=capabilities.zoom.max;
+
+    zoom=Math.max(min,Math.min(max,zoom));
+
+    track.applyConstraints({
+        advanced:[{zoom:zoom}]
+    }).catch(()=>{});
+}
+
+function zoomIn(){
+    zoom+=0.5;
+    applyZoom();
+}
+
+function zoomOut(){
+    zoom-=0.5;
+    if(zoom<1)zoom=1;
+    applyZoom();
+}
+
+function zoomReset(){
+    zoom=1;
+    applyZoom();
+}
+
+function setExposure(direction){
+    if(!track || !capabilities)return;
+
+    if(!capabilities.exposureCompensation)return;
+
+    const min=capabilities.exposureCompensation.min;
+    const max=capabilities.exposureCompensation.max;
+
+    let value=direction;
+
+    value=Math.max(min,Math.min(max,value));
+
+    track.applyConstraints({
+        advanced:[{
+            exposureCompensation:value
+        }]
+    }).catch(()=>{});
+}
+
+function takePhoto(){
+    if(!video.videoWidth)return;
+
+    canvas.width=video.videoWidth;
+    canvas.height=video.videoHeight;
+
+    const ctx=canvas.getContext("2d");
+    ctx.drawImage(video,0,0);
+
+    const link=document.createElement("a");
+    link.download="zacmienie-2026-"+Date.now()+".jpg";
+    link.href=canvas.toDataURL("image/jpeg",.95);
+    link.click();
+}
+
+function startTimer(seconds){
+    let remaining=seconds;
+
+    document.getElementById("status").textContent=
+        "📸 Zdjęcie za "+remaining+" s";
+
+    const timer=setInterval(()=>{
+        remaining--;
+
+        if(remaining<=0){
+            clearInterval(timer);
+            takePhoto();
+            document.getElementById("status").textContent=
+                "📸 Zdjęcie wykonane";
+        }else{
+            document.getElementById("status").textContent=
+                "📸 Zdjęcie za "+remaining+" s";
+        }
+    },1000);
+}
+
+function updateCountdown(){
+    const now=new Date();
+
+    const start=new Date();
+    start.setHours(19,14,0,0);
+
+    const maximum=new Date();
+    maximum.setHours(20,4,0,0);
+
+    let text="";
+
+    if(now<start){
+        const diff=start-now;
+        text="🌞 Start za "+format(diff);
+    }else if(now<maximum){
+        const diff=maximum-now;
+        text="🌑 Zaćmienie trwa • maksimum za "+format(diff);
+    }else{
+        text="🌅 Faza maksymalna minęła";
+    }
+
+    document.getElementById("countdown").textContent=text;
+}
+
+function format(ms){
+    const sec=Math.floor(ms/1000);
+    const min=Math.floor(sec/60);
+    const s=sec%60;
+
+    return min+" min "+String(s).padStart(2,"0")+" s";
+}
+
+startCamera();
+updateCountdown();
+setInterval(updateCountdown,1000);
+</script>
+
+</body>
+</html>
